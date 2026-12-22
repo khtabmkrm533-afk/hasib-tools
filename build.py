@@ -1,15 +1,29 @@
 #!/usr/bin/env python3
 """Static site generator for Hasib Tools. Run: python3 build.py  -> dist/"""
-import os, shutil, json, datetime
-from content import TOOLS, PAGES, UI, SITE_NAME, TAGLINE, CONTACT_EMAIL, PUBLISHED
+import os, shutil, json, datetime, glob, importlib.util
+from content import PAGES, UI, SITE_NAME, TAGLINE, CONTACT_EMAIL, PUBLISHED
 
+ROOT = os.path.dirname(os.path.abspath(__file__))
 SITE = os.environ.get("SITE_URL", "https://hasib-tools.pages.dev").rstrip("/")
 ADSENSE_CLIENT = os.environ.get("ADSENSE_CLIENT", "").strip()
-OUT = "dist"
+OUT = os.path.join(ROOT, "dist")
 PRE = {"ar": "", "en": "/en"}
 LANGS = ["ar", "en"]
 TODAY = datetime.date.today().isoformat()
 URLS = []
+
+
+def load_tools():
+    out = []
+    for fp in sorted(glob.glob(os.path.join(ROOT, "tools_data", "*.py"))):
+        spec = importlib.util.spec_from_file_location("tool_" + os.path.basename(fp)[:-3], fp)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        out.append(m.TOOL)
+    return out
+
+
+TOOLS = load_tools()
 
 
 def other(l):
@@ -92,11 +106,10 @@ def build():
     if os.path.exists(OUT):
         shutil.rmtree(OUT)
     os.makedirs(OUT)
-    shutil.copytree("assets", os.path.join(OUT, "assets"))
+    shutil.copytree(os.path.join(ROOT, "assets"), os.path.join(OUT, "assets"))
 
     for l in LANGS:
         u = UI[l]
-        # Home
         guides = "".join(f"""<li><a href="{url(l, '/blog/' + t['slug'] + '/')}">{t[l]['guide_title']}</a></li>""" for t in TOOLS)
         body = f"""<section class="hero"><h1>{u['h1']}</h1><p>{u['hero']}</p></section>
 <h2 id="tools">{u['all_tools']}</h2>
@@ -107,10 +120,9 @@ def build():
         ld = {"@context": "https://schema.org", "@type": "WebSite", "name": SITE_NAME[l], "url": SITE + url(l, "/"), "inLanguage": l}
         write(url(l, "/"), layout(l, "/", SITE_NAME[l], u["meta"], body, ld))
 
-        # Tools + guides
-        for t in TOOLS:
+        for idx, t in enumerate(TOOLS):
             d = t[l]
-            rel = [x for x in TOOLS if x is not t][:3]
+            rel = [TOOLS[(idx + k) % len(TOOLS)] for k in range(1, min(4, len(TOOLS)))]
             how = "".join(f"<li>{s}</li>" for s in d["how"])
             p = "/tools/" + t["slug"] + "/"
             body = f"""<div class="tool"><div class="crumb"><a href="{url(l, '/')}">{u['home']}</a> &rsaquo; {d['name']}</div>
@@ -126,25 +138,23 @@ def build():
 
             p = "/blog/" + t["slug"] + "/"
             body = f"""<article class="tool"><div class="crumb"><a href="{url(l, '/')}">{u['home']}</a> &rsaquo; <a href="{url(l, '/blog/')}">{u['blog']}</a></div>
-<h1>{d['guide_title']}</h1><p class="crumb">{u['updated']}: {PUBLISHED}</p>
+<h1>{d['guide_title']}</h1><p class="crumb">{u['updated']}: {t.get('updated', PUBLISHED)}</p>
 <p><a class="cta" href="{url(l, '/tools/' + t['slug'] + '/')}">{u['try']} {d['name']}</a></p>
 {d['guide']}
 <div class="ad"></div>
 <p><a class="cta" href="{url(l, '/tools/' + t['slug'] + '/')}">{u['try']} {d['name']}</a></p>
 <section class="sub"><h2>{u['related']}</h2>{cards(l, rel)}</section></article>"""
             ld = {"@context": "https://schema.org", "@type": "Article", "headline": d["guide_title"], "description": d["guide_desc"],
-                  "datePublished": PUBLISHED, "dateModified": PUBLISHED, "inLanguage": l, "url": SITE + url(l, p),
-                  "author": {"@type": "Organization", "name": SITE_NAME[l]}}
+                  "datePublished": t.get("published", PUBLISHED), "dateModified": t.get("updated", PUBLISHED), "inLanguage": l,
+                  "url": SITE + url(l, p), "author": {"@type": "Organization", "name": SITE_NAME[l]}}
             write(url(l, p), layout(l, p, d["guide_title"], d["guide_desc"], body, ld))
 
-        # Blog index
         items = "".join(
             f"""<a class="card" href="{url(l, '/blog/' + t['slug'] + '/')}"><div class="ic">{t['icon']}</div><h3>{t[l]['guide_title']}</h3><p>{t[l]['guide_desc']}</p></a>"""
             for t in TOOLS)
         body = f"""<section class="hero"><h1>{u['blog_h1']}</h1><p>{u['blog_desc']}</p></section><div class="grid">{items}</div>"""
         write(url(l, "/blog/"), layout(l, "/blog/", u["blog_h1"], u["blog_desc"], body))
 
-        # Static pages
         if CONTACT_EMAIL:
             contact = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
         else:
@@ -156,12 +166,10 @@ def build():
             body = f'<article class="tool"><h1>{title}</h1>{html}</article>'
             write(url(l, p), layout(l, p, title, title + " - " + SITE_NAME[l], body))
 
-    # 404
     u = UI["ar"]
     body = f"""<section class="hero"><h1>404</h1><p>{u['nf']}</p><p><a class="cta" href="/">{u['home']}</a> <a class="cta" href="/en/">Home</a></p></section>"""
     write("/404.html", layout("ar", "/", "404", u["nf"], body, sitemap=False).replace("<title>" + SITE_NAME["ar"] + " - " + TAGLINE["ar"], "<title>404"))
 
-    # Sitemap / robots / ads.txt
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
     for p in URLS:
@@ -174,7 +182,7 @@ def build():
     if ADSENSE_CLIENT:
         pub = ADSENSE_CLIENT.replace("ca-", "")
         write("/ads.txt", f"google.com, {pub}, DIRECT, f08c47fec0942fa0\n")
-    print("Built", len(URLS) * 2, "pages ->", OUT)
+    print("Built", len(URLS) * 2, "pages from", len(TOOLS), "tools ->", OUT)
 
 
 if __name__ == "__main__":
