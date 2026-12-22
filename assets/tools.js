@@ -5,15 +5,15 @@
       totalMonths: 'إجمالي الأشهر', totalWeeks: 'إجمالي الأسابيع', totalDays: 'إجمالي الأيام', nextBday: 'المتبقي على عيد ميلادك', today: 'اليوم! 🎉',
       invalid: 'الرجاء إدخال قيم صحيحة.', bmi: 'مؤشر كتلة الجسم', cat: 'التصنيف', healthy: 'الوزن الصحي لطولك', kg: 'كغ',
       under: 'نقص في الوزن', normal: 'وزن طبيعي', over: 'زيادة في الوزن', obese: 'سمنة', of: 'من', increase: 'زيادة', decrease: 'انخفاض', diff: 'الفرق',
-      monthly: 'القسط الشهري', nMonths: 'عدد الأقساط', financed: 'المبلغ المموّل', profit: 'مبلغ الربح', totalInst: 'إجمالي الأقساط',
-      totalPrice: 'إجمالي سعر الشراء (مع الدفعة الأولى)', apr: 'النسبة السنوية الفعلية المكافئة (تقريبية)', downErr: 'الدفعة الأولى يجب أن تكون أقل من سعر السلعة.',
+      monthly: 'القسط الشهري', financed: 'المبلغ المموَّل', profit: 'إجمالي الربح', salePrice: 'سعر البيع المؤجل (المموَّل + الربح)', nMonths: 'عدد الأقساط',
+      totalPay: 'إجمالي ما تدفعه (مع الدفعة الأولى)', apr: 'المعدل السنوي المكافئ (APR)',
       words: 'الكلمات', chars: 'الأحرف', charsNo: 'الأحرف بدون مسافات', sentences: 'الجمل', paras: 'الفقرات', read: 'وقت القراءة التقريبي', min: 'دقيقة', notFound: 'تعذّر التحويل، تحقق من التاريخ الهجري.' },
     en: { needDate: 'Please enter a valid date.', future: 'The birth date is after the selected date!', years: 'years', months: 'months', days: 'days', sep: ', ',
       totalMonths: 'Total months', totalWeeks: 'Total weeks', totalDays: 'Total days', nextBday: 'Until your next birthday', today: 'Today! 🎉',
       invalid: 'Please enter valid values.', bmi: 'Body Mass Index', cat: 'Category', healthy: 'Healthy weight for your height', kg: 'kg',
       under: 'Underweight', normal: 'Normal weight', over: 'Overweight', obese: 'Obesity', of: 'of', increase: 'increase', decrease: 'decrease', diff: 'Difference',
-      monthly: 'Monthly installment', nMonths: 'Number of installments', financed: 'Financed amount', profit: 'Profit amount', totalInst: 'Total installments',
-      totalPrice: 'Total purchase price (incl. down payment)', apr: 'Equivalent effective annual rate (approx.)', downErr: 'The down payment must be less than the item price.',
+      monthly: 'Monthly installment', financed: 'Amount financed', profit: 'Total profit', salePrice: 'Deferred sale price (financed + profit)', nMonths: 'Number of installments',
+      totalPay: 'Total you pay (incl. down payment)', apr: 'Equivalent annual rate (APR)',
       words: 'Words', chars: 'Characters', charsNo: 'Characters without spaces', sentences: 'Sentences', paras: 'Paragraphs', read: 'Estimated reading time', min: 'min', notFound: 'Could not convert, please check the Hijri date.' }
   };
   function t(k) { return T[L][k]; }
@@ -96,26 +96,23 @@
     murabaha: function () {
       var P = num('la'), D = num('ld'), R = num('lr'), Y = num('ly');
       if (isNaN(D)) D = 0;
-      if (!(P > 0) || !(Y > 0) || isNaN(R) || R < 0 || D < 0) return err(t('invalid'));
-      if (D >= P) return err(t('downErr'));
-      var F = P - D, n = Math.max(1, Math.round(Y * 12));
-      var profit = F * (R / 100) * Y, total = F + profit, M = total / n;
-      var apr = 0;
-      if (profit > 0 && n > 1) {
+      if (!(P > 0) || D < 0 || D >= P || !(Y > 0) || isNaN(R) || R < 0) return err(t('invalid'));
+      var F = P - D, n = Math.max(1, Math.round(Y * 12)), prof = F * R / 100 * Y, tot = F + prof, M = tot / n;
+      var html = '<p class="big">' + t('monthly') + ': ' + nf(M) + '</p>' + row(t('financed'), nf(F)) + row(t('profit'), nf(prof)) +
+        row(t('salePrice'), nf(tot)) + row(t('nMonths'), nf(n, 0)) + row(t('totalPay'), nf(tot + D));
+      if (prof > 0 && n > 1) {
         var lo = 0, hi = 1;
-        for (var k = 0; k < 100; k++) { var i = (lo + hi) / 2, pay = F * i / (1 - Math.pow(1 + i, -n)); if (pay > M) hi = i; else lo = i; }
-        apr = lo * 1200;
+        for (var k = 0; k < 200; k++) { var i = (lo + hi) / 2; var pv = M * (1 - Math.pow(1 + i, -n)) / i; if (pv > F) lo = i; else hi = i; }
+        html += row(t('apr'), nf((lo + hi) / 2 * 1200, 2) + '%');
       }
-      show('<p class="big">' + t('monthly') + ': ' + nf(M) + '</p>' + row(t('financed'), nf(F)) + row(t('profit'), nf(profit)) +
-        row(t('totalInst'), nf(total)) + row(t('totalPrice'), nf(total + D)) + row(t('nMonths'), nf(n, 0)) +
-        (apr ? row(t('apr'), nf(apr, 2) + '%') : ''));
+      show(html);
     },
     words: function () {
       var s = $('txt').value, tr = s.trim();
       var w = tr ? tr.split(/\s+/).length : 0;
       var sent = tr ? (tr.match(/[^.!?؟…]+[.!?؟…]+/g) || []).length : 0;
       if (tr && !/[.!?؟…]\s*$/.test(tr)) sent++;
-      var par = tr ? tr.split(/\n+/).filter(function (x) { return x.trim(); }).length : 0;
+      var par = tr ? tr.split(/\n\s*\n|\n/).filter(function (x) { return x.trim(); }).length : 0;
       show(row(t('words'), nf(w, 0)) + row(t('chars'), nf(s.length, 0)) + row(t('charsNo'), nf(s.replace(/\s/g, '').length, 0)) +
         row(t('sentences'), nf(sent, 0)) + row(t('paras'), nf(par, 0)) + row(t('read'), nf(Math.max(w ? 1 : 0, Math.ceil(w / 200)), 0) + ' ' + t('min')));
     }
