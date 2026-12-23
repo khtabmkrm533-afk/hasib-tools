@@ -171,12 +171,15 @@
       if (!(W > 0)) return err(t('invalid'));
       var a = new Date(s + 'T00:00:00Z'), b = new Date(e + 'T00:00:00Z');
       if (b <= a) return err(t('endBefore'));
-      var days = Math.round((b - a) / DAY), Y = days / 365;
+      var y = b.getUTCFullYear() - a.getUTCFullYear(), m = b.getUTCMonth() - a.getUTCMonth(), d = b.getUTCDate() - a.getUTCDate();
+      if (d < 0) { m--; d += new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 0)).getUTCDate(); }
+      if (m < 0) { y--; m += 12; }
+      var Y = y + m / 12 + d / 365;
       var full = Y <= 5 ? W / 2 * Y : W / 2 * 5 + W * (Y - 5);
       var f = 1;
       if ($('er').value === 'resign') f = Y < 2 ? 0 : Y < 5 ? 1 / 3 : Y < 10 ? 2 / 3 : 1;
       show('<p class="big">' + t('eosAmt') + ': ' + nf(full * f) + '</p>' +
-        row(t('service'), nf(Y, 2) + ' ' + t('years') + ' (' + nf(days, 0) + ' ' + t('days') + ')') +
+        row(t('service'), y + ' ' + t('years') + t('sep') + m + ' ' + t('months') + t('sep') + d + ' ' + t('days')) +
         row(t('fullAward'), nf(full)) + row(t('ratio'), nf(f * 100, 1) + '%'));
     },
     preg: function () {
